@@ -374,6 +374,36 @@ const FALLBACK_JYUTPING = {
   "期": [["kei4", 4]], "待": [["doi6", 6]], "份": [["fan6", 6]], "愛": [["oi3", 3]]
 };
 
+// 詞語級讀音校正：引擎逐字取首選讀音，這些詞（簡繁兩種寫法）會被標錯，於此強制修正。
+// 值為逐字的粵拼陣列；較長的詞優先匹配。
+const WORD_OVERRIDES = {
+  "几": ["gei2"], "幾": ["gei2"],
+  "茶几": ["caa4", "gei1"], "茶幾": ["caa4", "gei1"],
+  "霸占": ["baa3", "zim3"], "霸佔": ["baa3", "zim3"],
+  "因为": ["jan1", "wai6"], "因為": ["jan1", "wai6"],
+  "为了": ["wai6", "liu5"], "為了": ["wai6", "liu5"],
+  "职位": ["zik1", "wai2"], "職位": ["zik1", "wai2"],
+  "计划": ["gai3", "waak6"], "計劃": ["gai3", "waak6"],
+  "种类": ["zung2", "leoi6"], "種類": ["zung2", "leoi6"]
+};
+const WORD_OVERRIDE_MAX_LEN = Math.max(...Object.keys(WORD_OVERRIDES).map(w => w.length));
+
+function applyWordOverrides(parsed) {
+  for (let i = 0; i < parsed.length; i++) {
+    for (let len = Math.min(WORD_OVERRIDE_MAX_LEN, parsed.length - i); len >= 1; len--) {
+      const slice = parsed.slice(i, i + len);
+      const fixes = WORD_OVERRIDES[slice.map(p => p[0]).join('')];
+      if (!fixes || fixes.length !== len) continue;
+      slice.forEach(([char, candidates], k) => {
+        parsed[i + k] = [char, [fixes[k], ...(candidates || []).filter(c => c !== fixes[k])]];
+      });
+      i += len - 1;
+      break;
+    }
+  }
+  return parsed;
+}
+
 function handleCDNFail() {
   isOfflineMode = true;
   updateStatus("⚠️ CDN 腳本未能載入，已切換至【離線備用詞庫】", "#f59e0b");
@@ -434,6 +464,8 @@ function convert() {
   } else {
     parsed = Array.from(text).map(char => [char, FALLBACK_JYUTPING[char] ? FALLBACK_JYUTPING[char].map(i => i[0]) : []]);
   }
+
+  parsed = applyWordOverrides(parsed);
 
   parsed.forEach(([char, candidates]) => {
     if (char === '\n') { outputArea.appendChild(document.createElement('br')); return; }
